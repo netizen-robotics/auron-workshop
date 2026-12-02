@@ -2,7 +2,7 @@
 
 [Workshop topic index](../README.md#topics)
 
-Complete [Topic 07](../07_ros_mcp/README.md) and [Topic 08](../08_gemma_ollama/README.md). Run the commands from the repository root in the host Python environment.
+Complete [Topic 07](../07_ros_mcp/README.md) and [Topic 08](../08_gemma_ollama/README.md). Run the commands from the repository root in the VS Code Dev Container terminal.
 
 An **agent** is a program that uses a model to decide when to request a tool. Open [agent_starter.py](agent_starter.py) and complete `select_tool`. Ollama returns a list at `reply["tool_calls"]`, and each entry contains a `function`. Return the function name and arguments only for one valid call. Return `None` for missing, malformed, or multiple calls. Compare with [the reference solution](agent.py).
 

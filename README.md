@@ -4,11 +4,11 @@ Follow Topics 01–05 on Tuesday, 06–09 on Wednesday, and 10–13 on Thursday.
 
 ## Get set up once
 
-### Dev Container for Topics 01–05
+### Dev Container for Topics 01–13
 
 1. Install [Git](https://git-scm.com/downloads). Install and start Docker Desktop (or Docker Engine on Linux). Run `docker version` in a host terminal and check for a **Server** section. [Docker setup](https://docs.docker.com/get-docker/)
 2. Install VS Code, its **Dev Containers** extension, and OpenCode Desktop. [VS Code Dev Containers](https://code.visualstudio.com/docs/devcontainers/containers) · [OpenCode Desktop](https://opencode.ai/download)
-3. Clone the repository. Open the cloned folder in VS Code and choose **Dev Containers: Reopen in Container**. Allow time for the first image download. The Dev Container pulls the versioned [runtime image](https://gallery.ecr.aws/netizen-robotics/auron-workshop) from Amazon ECR Public. Docker selects AMD64 or ARM64 automatically. Participants can pull it without an AWS account.
+3. Clone the repository. Open the cloned folder in VS Code and choose **Dev Containers: Reopen in Container**. Allow time for the first image download. The Dev Container pulls the versioned [runtime image](https://gallery.ecr.aws/netizen-robotics/auron-workshop) from Amazon ECR Public. Docker selects AMD64 or ARM64 automatically. Participants can pull it without an AWS account. The image includes the Python dependencies for Topics 06–13. If you already opened an older container, run **Dev Containers: Rebuild Container**.
 
    ```bash
    git clone https://github.com/netizen-robotics/auron-workshop.git
@@ -25,24 +25,17 @@ Follow Topics 01–05 on Tuesday, 06–09 on Wednesday, and 10–13 on Thursday.
 
    Expect `jazzy` and `/opt/auron-venv/bin/python`. Files you edit are saved in the cloned folder on your laptop.
 
-### Host Python for Topics 06–13
+### Station setup for Topics 06–13
+Use the **VS Code Dev Container terminal** for the Python commands. Run the Ollama CLI and the robot dashboard on your laptop. The Python examples reach laptop Ollama at `http://host.docker.internal:11434`. On Linux Docker Engine, if that name is unavailable, add `"--add-host=host.docker.internal:host-gateway"` to the Dev Container's `runArgs`, configure Ollama to listen on an address reachable from Docker, and rebuild. See the [Ollama lesson](08_gemma_ollama/README.md) for the connectivity check.
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and open the workshop checkout in your editor. Run these commands in a **host terminal**. This lab connects to the robot through its existing rosbridge.
-
-```text
-uv venv --python 3.12
-uv pip install -r requirements.txt
-```
-
-Activate `.venv` with `source .venv/bin/activate` on macOS or Linux, or `.\.venv\Scripts\Activate.ps1` in PowerShell. For Wednesday, copy the [example station profile](06_auron_robotics/station.example.json) from the checkout root.
+For Wednesday, copy the [example station profile](06_auron_robotics/station.example.json) from the checkout root.
 
 ```sh
 cp 06_auron_robotics/station.example.json station.json
 ```
 
-In PowerShell, run `Copy-Item 06_auron_robotics/station.example.json station.json`.
+Use the instructor's rosbridge URL and verified topic names. If a `.local` robot name does not resolve inside Docker, use the robot's verified LAN IP address in the station profile. Ask the instructor to prepare the station configuration before enabling movement. Thursday uses a [separate station profile](11_slam_teleop/README.md#set-up).
 
-Use the instructor's rosbridge URL and the topic names verified at your station. Ask the instructor to prepare the station configuration before enabling movement. The Thursday guide uses its own station file with the same Python environment.
 
 ## Topics
 
@@ -66,5 +59,4 @@ Use the instructor's rosbridge URL and the topic names verified at your station.
 
 - The Dev Container supplies Python, ROS 2 Jazzy, turtlesim, rosbridge, Nav2, and SLAM Toolbox. Inspect the navigation and mapping interfaces with `ros2 interface show nav2_msgs/action/NavigateToPose` and `ros2 interface show slam_toolbox/srv/SaveMap`.
 - Run `ros2 node list` and `ros2 topic list` to inspect the ROS graph while turtlesim runs. The local simulator needs ports 6080 and 9090 available on the laptop. If the browser loses its connection, check the startup terminal.
-- Wednesday and Thursday use the host Python environment to connect to the assigned robot.
-- Maintainers can rebuild the runtime from [the Dockerfile](.devcontainer/Dockerfile) with `docker build -t auron-workshop:local .devcontainer`.
+- Maintainers can rebuild the workshop image with `docker build -f .devcontainer/Workshop.Dockerfile -t auron-workshop:local .` from the repository root.

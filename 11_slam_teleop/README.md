@@ -2,18 +2,15 @@
 
 [Workshop topic index](../README.md#topics)
 
-Complete the [dashboard practice](../10_mapping_dashboard/README.md) first. Use the checkout root in your host terminal.
+Complete the [dashboard practice](../10_mapping_dashboard/README.md) first. Use the checkout root in the VS Code Dev Container terminal.
 
 ## Set up
 
-Run these commands in a host terminal from the repository root. Use the [host Python setup](../README.md#host-python-for-topics-0613) and local Ollama model from Wednesday.
+Use the [Dev Container station setup](../README.md#station-setup-for-topics-0613) and laptop Ollama model from Wednesday. From the repository root, copy the Thursday profile.
 
 ```sh
-source .venv/bin/activate
 cp 11_slam_teleop/station.example.json thursday.station.json
 ```
-
-On PowerShell, activate with `.\.venv\Scripts\Activate.ps1` and copy the profile with `Copy-Item 11_slam_teleop/station.example.json thursday.station.json`.
 
 The instructor supplies your robot’s rosbridge URL and verifies the map, checkpoints, and motion settings. The example profile is disabled and its coordinates are placeholders. Once your station file is ready, run:
 
