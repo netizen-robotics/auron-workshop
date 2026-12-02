@@ -14,3 +14,13 @@ ollama run gemma4:e2b
 ```
 
 Ask **“What is Auron's current battery reading?”** Identify the live data the model would need. Enter `/bye` to return to the shell. Pre-download the model before class. Pair up at a prepared station if needed.
+
+## Connect the Python exercises to Ollama
+
+From the workshop container, the Python exercises connect to `http://host.docker.internal:11434` by default. Check that Ollama is reachable from the container.
+
+```bash
+curl --fail --show-error http://host.docker.internal:11434/api/version
+```
+
+When running Python directly on the laptop with Ollama, set `OLLAMA_BASE_URL=http://127.0.0.1:11434` instead.
