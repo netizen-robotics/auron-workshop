@@ -115,26 +115,48 @@ class Robot:
                           message.get("op") == "publish" and message.get("topic") == topic)["msg"]
 
     def status(self, deadline):
-        deadline = min(deadline, monotonic() + 5)
-        with self.connect(deadline) as socket:
-            clock = auron.robot_clock(socket)
-            auron.send(socket, op="subscribe", topic=STATUS, queue_length=1)
+        status, _ = self.status_heartbeat(min(deadline, monotonic() + 5))
+        return status
 
-            def fresh_status(message):
-                if message.get("op") != "publish" or message.get("topic") != STATUS:
-                    return False
-                now, stamp = clock(), message["msg"]["stamp"]
-                elapsed = now["sec"] - stamp["sec"] + (now["nanosec"] - stamp["nanosec"]) / 1e9
-                return -0.2 <= elapsed <= 0.75
-
-            return packet(socket, deadline, self.stopped, fresh_status)["msg"]
-
-    def require_ready(self, mode, deadline):
-        status = self.status(deadline)
+    @staticmethod
+    def check_ready(status, mode):
         if (status.get("active_mode"), status.get("requested_mode"), status.get("state"),
             status.get("nav_ready")) != (mode, mode, "idle", True):
             raise RuntimeError(f"Auron is not ready in {mode}: {status.get('last_error') or status}")
+
+    def require_ready(self, mode, deadline):
+        status = self.status(deadline)
+        self.check_ready(status, mode)
         return status
+
+    def status_heartbeat(self, deadline, *, require_mapping=False):
+        previous = None
+        with self.connect(deadline) as socket:
+            auron.send(socket, op="subscribe", topic=STATUS, queue_length=1,
+                       qos={"durability": "volatile"})
+            while True:
+                try:
+                    event = packet(socket, deadline, self.stopped,
+                                   lambda msg: msg.get("op") == "publish" and msg.get("topic") == STATUS)
+                except TimeoutError as error:
+                    raise TimeoutError("No advancing robot mode heartbeat before the deadline.") from error
+                received = monotonic()
+                status = event["msg"]
+                if require_mapping:
+                    self.check_ready(status, "mapping")
+                try:
+                    stamp = auron.clock_sync.seconds(status["stamp"])
+                except (KeyError, TypeError, ValueError) as error:
+                    raise RuntimeError("Invalid robot mode timestamp.") from error
+                if previous is not None and stamp > previous:
+                    break
+                previous = stamp if previous is None else max(previous, stamp)
+        offset = auron.clock_sync.status_offset(stamp, received)
+        return status, offset
+
+    def teleop_stamp(self, deadline, *, require_mapping=True):
+        _, offset = self.status_heartbeat(min(deadline, monotonic() + 2), require_mapping=require_mapping)
+        return lambda: auron.clock_sync.stamp_at(monotonic() + offset)
 
     def mode(self, mode, build_request):
         if self.station.get("enabled") is not True:
@@ -154,13 +176,16 @@ class Robot:
             raise RuntimeError(f"Switch rejected: {response.get('message')}")
         deadline = monotonic() + 5
         while True:
-            status = self.status(deadline)
+            try:
+                status = self.status(deadline)
+            except (TimeoutError, OSError, WebSocketException) as error:
+                raise RuntimeError(f"Switch to {mode} accepted. Final state unknown. Check status.") from error
             if status.get("state") == "error":
                 raise RuntimeError(f"Mode switch failed: {status.get('last_error')}")
             if (status.get("active_mode"), status.get("requested_mode"), status.get("state")) == (
                     mode, mode, "idle"):
                 return status
-            sleep(min(0.10, remaining(deadline, self.stopped)))
+            sleep(min(0.10, max(0, deadline - monotonic())))
 
     def require_enabled(self):
         if self.station.get("enabled") is not True:
@@ -192,7 +217,7 @@ class Robot:
                 result = packet(socket, deadline, self.stopped, lambda msg:
                                 matching(msg, {"action_result", "action_feedback"}))
                 if result["op"] == "action_feedback":
-                    during()
+                    operation_result = during()
             except (KeyboardInterrupt, OSError, ValueError, RuntimeError, WebSocketException):
                 cancel()
                 raise
@@ -200,7 +225,7 @@ class Robot:
             if result["op"] == "action_feedback":
                 if cancel()["status"] == 6:
                     raise RuntimeError("Assisted teleop aborted during the movement pulse.")
-                return
+                return operation_result
             if result.get("status") not in TERMINAL:
                 cancel()
                 raise RuntimeError(f"{name} rejected the action: {result.get('values')}")
@@ -211,11 +236,16 @@ class Robot:
                 raise RuntimeError(f"{name} did not succeed: status={result.get('status')}, {values}")
             return {"status": "succeeded", "nav2": values}
 
-    def drive(self, direction, deadline):
+    def assisted_teleop(self, deadline, operation, *, allowance_s=10):
+        return self.action(ASSIST, "nav2_msgs/action/AssistedTeleop",
+                           {"time_allowance": {"sec": allowance_s, "nanosec": 0}},
+                           deadline, during=operation)
+
+    def drive(self, direction, deadline, *, operator_teleop=False):
         self.require_enabled()
         if direction == "stop":
             with self.connect(deadline) as socket:
-                stamp = auron.robot_clock(socket)
+                stamp = self.teleop_stamp(deadline, require_mapping=False)
                 auron.send(socket, op="advertise", topic=TELEOP, type=auron.VELOCITY_TYPE)
                 auron.publish_twist(socket, TELEOP, 0, 0, stamp())
             return {"command": "stop", "zero_sent": True}
@@ -227,27 +257,23 @@ class Robot:
             "right": (0, -config["turn_rad_s"]),
         }[direction]
 
-        self.require_ready("mapping", deadline)
+        self.teleop_stamp(deadline)
+        with self.connect(deadline) as velocity:
 
-        def pulse():
-            # Check mode again after the action becomes active.
-            self.require_ready("mapping", deadline)
-            with self.connect(deadline) as velocity:
-                stamp = auron.robot_clock(velocity)
+            def pulse():
+                pulse_stamp = self.teleop_stamp(deadline)
                 auron.send(velocity, op="advertise", topic=TELEOP, type=auron.VELOCITY_TYPE)
                 end = monotonic() + config["pulse_s"]
                 try:
                     while monotonic() < end:
                         velocity.settimeout(min(0.25, remaining(deadline, self.stopped)))
-                        auron.publish_twist(velocity, TELEOP, linear, angular, stamp())
+                        auron.publish_twist(velocity, TELEOP, linear, angular, pulse_stamp())
                         sleep(min(0.05, max(0, end - monotonic())))
                 finally:
                     velocity.settimeout(0.5)
-                    auron.publish_twist(velocity, TELEOP, 0, 0, stamp())
+                    auron.publish_twist(velocity, TELEOP, 0, 0, pulse_stamp())
 
-        self.action(ASSIST, "nav2_msgs/action/AssistedTeleop",
-                    {"time_allowance": {"sec": 10, "nanosec": 0}},
-                    min(deadline, monotonic() + 7), during=pulse)
+            self.assisted_teleop(min(deadline, monotonic() + 7), pulse)
         return {"command": direction, "zero_sent": True}
 
     def save_map(self, name):
@@ -273,6 +299,16 @@ class Robot:
         if pose != expected:
             raise ValueError("Check the pose frame, position, and quaternion before sending a goal.")
         self.require_ready("nav", deadline)
+        map_path = self.station["nav"]["map_path"]
+        parameters = self.service("/map_server/get_parameters", "rcl_interfaces/srv/GetParameters",
+                                  {"names": ["yaml_filename"]}, min(deadline, monotonic() + 5))
+        values = parameters.get("values", [])
+        if (len(values) != 1 or values[0].get("type") != 4
+                or values[0].get("string_value") != map_path):
+            raise RuntimeError(
+                f"Checkpoint {name} requires the active map {map_path}. "
+                "Run the Navigation mode command and set the initial pose."
+            )
         result = self.action(NAVIGATE, "nav2_msgs/action/NavigateToPose", {"pose": pose},
                              min(deadline, monotonic() + 30))
         return {"checkpoint": name, "goal_pose": pose, **result}

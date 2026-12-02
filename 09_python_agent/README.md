@@ -12,7 +12,7 @@ python -m 09_python_agent.agent_starter "Go over there"
 python -m 09_python_agent.agent_starter "Move forward"
 ```
 
-Compare the live battery value with the earlier answer. For the ambiguous request, verify Auron stays stationary. For the explicit request, first reject at the prompt and verify it stays still. Then review and approve one pulse under supervision. Read odometry before and after. Repeat with `"Turn left"` and `"Stop"` as directed by the instructor. The reference runner accepts those three exact workshop phrases, with optional trailing punctuation.
+Compare the live battery value with the earlier answer. For the ambiguous request, verify Auron stays stationary. For the explicit request, first reject at the prompt and verify it stays still. Then review the distance and approve one move under supervision. The agent uses the same [station forward preset](../06_auron_robotics/README.md#06--robot-control-and-sensing) as the direct Python command. Read odometry before and after. Repeat with `"Turn left"` and `"Stop"` as directed by the instructor. `"Turn left"` requests a 90° odometry-guided turn. Review the target, clear the full turning area, and confirm the stop. The reference runner accepts those three exact workshop phrases, with optional trailing punctuation.
 
 If an MCP call fails, read the error printed after `Processing request of type CallToolRequest`. Check the same station from the same terminal without requesting motion.
 
@@ -20,7 +20,7 @@ If an MCP call fails, read the error printed after `Processing request of type C
 python -m 07_ros_mcp.mcp_read --station station.json
 ```
 
-This lists ROS topics through the station's rosbridge. If it fails, check the instructor's rosbridge URL and network access from that terminal. If it succeeds, use the error from the movement call to check the station's velocity topic, robot readiness, or robot clock with the instructor.
+This lists ROS topics through the station's rosbridge. If it fails, check the instructor's rosbridge URL and network access from that terminal. If it succeeds, use the error from the movement call to check the station's velocity topic, robot readiness, or status heartbeat with the instructor.
 
 With Auron stationary, capture a new frame and describe it.
 
@@ -53,7 +53,7 @@ Find X and Y in the `odom` frame and forward speed in the twist data. Compare th
 
 ## Instructor demonstration · Odometry-guided left turn
 
-Run this demonstration with the instructor’s enabled station file, the assisted-teleop path ready, and a spotter holding the independent stop. Check the full area the robot will turn through. The example caps the requested turn rate at the station setting and stops on reaching 90° in odometry. It also stops on missing or insufficient odometry or at its 14-second limit.
+Run this demonstration with the instructor’s enabled station file, the assisted-teleop path ready, and a spotter holding the independent stop. Check the full area the robot will turn through. This demonstration uses the same left-turn controller as the direct and agent examples. It caps the requested turn rate at the station setting and stops on reaching 90° in odometry. It also stops on missing or insufficient odometry or at its 14-second limit.
 
 ```text
 python -m 09_python_agent.turn90 station.json
@@ -63,6 +63,6 @@ Record `/odom` before and after, and check that Auron settles after the zero com
 
 ## Instructor rehearsal
 
-Confirm the installed robot advertises the listed topic types. The current source uses `/cmd_vel_teleop` with `geometry_msgs/msg/TwistStamped`. The helper uses the robot clock from `/rosapi/get_time` to stamp commands for the motion gate. Confirm manual readiness and the assisted-teleop path in the installed release before sharing an enabled station file. Use a dedicated practice area, one active control publisher and one assigned operator per robot. Check the stop under normal operation and loss of connection before the class. Raw bridge access belongs on the controlled workshop network.
+Confirm the installed robot advertises the listed topic types. The current source uses `/cmd_vel_teleop` with `geometry_msgs/msg/TwistStamped`. The helper uses advancing robot mode heartbeats to stamp commands for the motion gate. Confirm manual readiness and the assisted-teleop path in the installed release before sharing an enabled station file. Use a dedicated practice area, one active control publisher and one assigned operator per robot. Check the stop under normal operation and loss of connection before the class. Raw bridge access belongs on the controlled workshop network.
 
 Verify the worksheet against the fitted sensors and mark unavailable streams. Test RGB capture from the actual camera. Rehearse the approved, rejected and ambiguous paths with Gemma 4 E2B, then retain one authentic screenshot of each teaching step. A successful tool result records dispatch. Students confirm actual motion and stop at the station.

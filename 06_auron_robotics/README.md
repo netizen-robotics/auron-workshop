@@ -27,7 +27,7 @@ python -m 06_auron_robotics.auron move left
 python -m 06_auron_robotics.auron move stop
 ```
 
-Review the robot URL, topic, type, linear velocity in m/s, angular velocity in rad/s, and pulse duration. Enter `MOVE` only when the spotter confirms the area is clear. The helper sends a bounded pulse and attempts to publish a zero command even if sending is interrupted. Verify the actual stop on the robot. The spotter keeps the independent stop available.
+Review the robot URL, topic, type, linear velocity in m/s, angular velocity in rad/s, and time limit. Enter `MOVE` only when the spotter confirms the area is clear. The left command targets 90° by odometry and stops at the target or after 14 seconds. Clear the full turning area and confirm the stop before continuing. The default forward preset previews 15 cm at 0.05 m/s. When the robot exposes DriveOnHeading, it executes that distance locally with a six-second timeout. The AssistedTeleop path uses a three-second pulse. A left turn uses native Spin only if the robot reports a turn-speed range within the approved workshop limit. For the one-metre demonstration, an instructor can set `motion.forward_preset` to `"one_metre"` in the assigned station profile after the station passes a supervised rehearsal. Mark the one-metre line and leave clear space beyond it. The helper begins stopping at 0.95 m of odometry displacement and caps the run at 25 seconds. Keep the spotter and independent stop ready. Compare the result with the floor measurement and verify the actual stop.
 
 With Auron stationary, capture one RGB frame from its verified compressed color topic.
 

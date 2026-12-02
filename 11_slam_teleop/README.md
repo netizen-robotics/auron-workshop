@@ -38,7 +38,7 @@ Check that `active_mode` and `requested_mode` both say `mapping`, `state` is `id
 | `s` | Send zero velocity |
 | `q` | Send zero velocity and leave the menu |
 
-Observe the live map while driving. Verify that Auron stops after each pulse. Quit the menu when finished. Save under a new team name, substituting your own name below, and verify the map appears in the dashboard. Copy the returned robot-side YAML path into `nav.map_path` in `thursday.station.json`.
+Each keypress is one short correction through AssistedTeleop. Keyboard teleop timestamps each pulse from live robot mode status over rosbridge. The robot still checks command freshness. With the example profile, the nominal step is 4.8 cm forward or about 10° for a turn. Observe the live map while driving. Verify that Auron stops after each pulse. Quit the menu when finished. Save under a new team name, substituting your own name below, and verify the map appears in the dashboard. Copy the returned robot-side YAML path into `nav.map_path` in `thursday.station.json`.
 
 ```sh
 python -m 11_slam_teleop.starter save-map team-03-terminal

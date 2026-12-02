@@ -16,7 +16,7 @@ python -m 11_slam_teleop.starter status
 python -m 13_autonomous_agents.mapping "Map the nearby area. Move forward when clear and turn if needed."
 ```
 
-In the log, find the LiDAR clearances, observed map cells, selected movement and odometry change. Find the mission’s completion reason. Compare the map with what you saw before the run and save it under a new name with `python -m 11_slam_teleop.starter save-map YOUR-TEAM-MAP`.
+Each mapping step uses the short corrections defined in Topic 11. In the log, find the LiDAR clearances, observed map cells, selected movement and odometry change. Find the mission’s completion reason. Compare the map with what you saw before the run and save it under a new name with `python -m 11_slam_teleop.starter save-map YOUR-TEAM-MAP`.
 
 ### Navigation
 

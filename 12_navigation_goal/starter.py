@@ -17,7 +17,7 @@ def build_pose(x, y, yaw_deg):
 def main(pose_builder=build_pose):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoint")
-    parser.add_argument("--station", default="thursday.station.json")
+    parser.add_argument("--station", default=workshop.default_station())
     args = parser.parse_args()
 
     def navigate(robot):

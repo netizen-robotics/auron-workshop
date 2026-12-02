@@ -15,6 +15,7 @@
     "enabled": false,
     "topic": "/cmd_vel_teleop",
     "forward_m_s": 0.05,
+    "forward_preset": "classroom",
     "turn_rad_s": 0.20,
     "seconds": 0.40
   }

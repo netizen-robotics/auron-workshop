@@ -4,7 +4,7 @@ import argparse
 import json
 from time import monotonic
 
-from .workshop import run
+from .workshop import default_station, run
 
 KEYS = {"w": "forward", "a": "left", "d": "right", "s": "stop"}
 
@@ -16,21 +16,21 @@ def build_switch(mode, map_path):
 
 def teleop(robot):
     robot.require_enabled()
-    robot.require_ready("mapping", monotonic() + 5)
+    robot.teleop_stamp(monotonic() + 5)
     print("w forward · a left · d right · s stop · q quit. Press Enter after each key.")
     while True:
         key = input("Drive> ").strip().lower()
         if key == "q":
-            return robot.drive("stop", monotonic() + 5)
+            return robot.drive("stop", monotonic() + 5, operator_teleop=True)
         if key in KEYS:
-            print(json.dumps(robot.drive(KEYS[key], monotonic() + 10)))
+            print(json.dumps(robot.drive(KEYS[key], monotonic() + 10, operator_teleop=True)))
         else:
             print("Choose w, a, d, s or q.")
 
 
 def main(switch_builder=build_switch):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--station", default="thursday.station.json")
+    parser.add_argument("--station", default=default_station())
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
     modes = commands.add_parser("mode")

@@ -14,7 +14,7 @@ gemma = import_module("08_gemma_ollama.gemma")
 def main(mode, description):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("task")
-    parser.add_argument("--station", default="thursday.station.json")
+    parser.add_argument("--station", default=workshop.default_station())
     parser.add_argument("--model", default=gemma.MODEL)
     args = parser.parse_args()
 

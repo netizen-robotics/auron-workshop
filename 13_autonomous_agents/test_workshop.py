@@ -1,13 +1,14 @@
 """Verify the Thursday controls and MCP mission loops without a physical robot."""
 
 from collections import deque
-from contextlib import nullcontext, redirect_stdout
+from contextlib import chdir, nullcontext, redirect_stdout
 from copy import deepcopy
 from importlib import import_module
 import io
 import json
 import math
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import monotonic
 import unittest
 from unittest.mock import Mock, patch
@@ -66,6 +67,44 @@ class Socket:
         pass
 
 
+class StationTests(unittest.TestCase):
+    def test_url_only_profile_covers_manual_and_thursday_defaults(self):
+        with TemporaryDirectory() as directory, chdir(directory):
+            url = "ws://127.0.0.1:9090"
+            Path("station.json").write_text(json.dumps({"url": url}))
+            Path("thursday.station.json").write_text(json.dumps({"url": "ws://other-robot:9090"}))
+            profile = robot.station_profile(workshop.default_station())
+            self.assertEqual(profile["url"], url)
+            self.assertEqual(profile["sensors"]["battery"], "/battery_level_broadcaster/battery_state")
+            self.assertEqual(profile["sensors"]["odometry"], "/odom")
+            self.assertEqual(robot.auron.motion_plan(profile, "forward")["planned_distance_m"], 0.15)
+            self.assertEqual(robot.auron.motion_plan(profile, "left")["target_turn_deg"], 90)
+            self.assertTrue(profile["enabled"])
+            self.assertEqual(profile["mapping"], EXAMPLE["mapping"])
+            self.assertEqual(profile["nav"], EXAMPLE["nav"])
+            self.assertEqual(json.loads(Path("station.json").read_text()), {"url": url})
+
+    def test_legacy_profile_and_explicit_overrides(self):
+        with TemporaryDirectory() as directory, chdir(directory):
+            path = Path("thursday.station.json")
+            path.write_text(json.dumps({**station(), "url": "ws://127.0.0.1:9090", "sensors": {"rgb": "/custom/rgb"},
+                                        "motion": {"enabled": False}}))
+            self.assertEqual(workshop.default_station(), path.name)
+            profile = robot.station_profile(path)
+            self.assertEqual(profile["sensors"]["rgb"], "/custom/rgb")
+            self.assertEqual(profile["nav"], EXAMPLE["nav"])
+            self.assertTrue(profile["enabled"])
+            with self.assertRaisesRegex(RuntimeError, "disabled"):
+                robot.auron.motion_plan(profile, "left")
+
+    def test_custom_map_does_not_inherit_fixed_checkpoints(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "station.json"
+            path.write_text(json.dumps({"url": "ws://127.0.0.1:9090", "enabled": True,
+                                        "nav": {"map_path": "/share/auron/another.yaml"}}))
+            self.assertEqual(robot.station_profile(path)["nav"]["checkpoints"], {})
+
+
 class RobotTests(unittest.TestCase):
     def setUp(self):
         self.robot = Robot(station())
@@ -89,6 +128,21 @@ class RobotTests(unittest.TestCase):
         self.robot.mode("mapping", reference_switch)
         self.assertEqual(self.robot.service.call_args.args[2], {"mode": "mapping", "map_path": ""})
 
+    def test_accepted_switch_reports_unknown_state_on_missing_heartbeat(self):
+        self.robot.service = Mock(return_value={"success": True})
+        self.robot.status = Mock(side_effect=TimeoutError("heartbeat missing"))
+        with self.assertRaisesRegex(RuntimeError, "accepted. Final state unknown"):
+            self.robot.mode("mapping", reference_switch)
+        self.robot.service.assert_called_once()
+
+    def test_switch_reports_localization_fault(self):
+        self.robot.service = Mock(return_value={"success": True})
+        self.robot.status = Mock(return_value=dict(READY, state="error", nav_ready=False,
+                                                  last_error="Localization transform lost"))
+        with self.assertRaisesRegex(RuntimeError, "Localization transform lost"):
+            self.robot.mode("mapping", reference_switch)
+        self.robot.service.assert_called_once()
+
     def test_stale_mode_status_is_ignored(self):
         def message(seconds):
             return {"op": "publish", "topic": STATUS,
@@ -96,22 +150,68 @@ class RobotTests(unittest.TestCase):
         socket = Mock()
         socket.recv.side_effect = map(json.dumps, [message(96), message(100)])
         self.robot.connect = Mock(return_value=nullcontext(socket))
-        with patch.object(robot.auron, "robot_clock", return_value=lambda: {"sec": 100, "nanosec": 0}):
-            self.assertEqual(self.robot.status(monotonic() + 1)["stamp"]["sec"], 100)
+        self.assertEqual(self.robot.status(monotonic() + 1)["stamp"]["sec"], 100)
 
     def test_assisted_pulse_sends_zero_and_cancels(self):
         action = Socket({"op": "action_feedback"}, {"op": "action_result", "status": 5, "result": True})
         velocity = Mock()
-        self.robot.connect = Mock(side_effect=[nullcontext(action), nullcontext(velocity)])
+        self.robot.connect = Mock(side_effect=[nullcontext(velocity), nullcontext(action)])
         self.robot.status = Mock(return_value=READY)
         self.robot.station["mapping"]["pulse_s"] = 0.001
-        with patch.object(robot.auron, "robot_clock", return_value=lambda: {"sec": 1, "nanosec": 0}):
+        with patch.object(self.robot, "teleop_stamp", return_value=lambda: {"sec": 1, "nanosec": 0}):
             self.assertTrue(self.robot.drive("right", monotonic() + 1)["zero_sent"])
         self.assertEqual(action.sent[0]["action"], ASSIST)
         wire = [json.loads(record.args[0]) for record in velocity.send.call_args_list]
         self.assertLess(wire[1]["msg"]["twist"]["angular"]["z"], 0)
         self.assertEqual(wire[-1]["msg"]["twist"]["angular"]["z"], 0)
         self.assertEqual(action.sent[-1]["op"], "cancel_action_goal")
+
+    def test_operator_teleop_uses_status_without_clock_service(self):
+        action = Socket({"op": "action_feedback"}, {"op": "action_result", "status": 5, "result": True})
+        velocity = Mock()
+        self.robot.connect = Mock(side_effect=[nullcontext(velocity), nullcontext(action)])
+        self.robot.station["mapping"]["pulse_s"] = 0.001
+        with (
+            patch.object(self.robot, "teleop_stamp", return_value=lambda: {"sec": 1, "nanosec": 0}) as stamp,
+        ):
+            self.assertTrue(self.robot.drive("right", monotonic() + 1, operator_teleop=True)["zero_sent"])
+        self.assertEqual(stamp.call_count, 2)
+        self.assertEqual(action.sent[-1]["op"], "cancel_action_goal")
+        wire = [json.loads(record.args[0]) for record in velocity.send.call_args_list]
+        self.assertLess(wire[1]["msg"]["twist"]["angular"]["z"], 0)
+        self.assertEqual(wire[-1]["msg"]["twist"]["angular"]["z"], 0)
+
+    def test_teleop_stamp_waits_for_advancing_mapping_status(self):
+        socket = Mock()
+
+        def event(stamp):
+            return json.dumps({"op": "publish", "topic": STATUS,
+                               "msg": {**READY, "stamp": {"sec": stamp, "nanosec": 0}}})
+
+        socket.recv.side_effect = [event(1), event(1), event(2)]
+        self.robot.connect = Mock(return_value=nullcontext(socket))
+        self.robot.teleop_stamp(monotonic() + 1)
+        self.assertEqual(socket.recv.call_count, 3)
+        subscription = json.loads(socket.send.call_args.args[0])
+        self.assertEqual(subscription["op"], "subscribe")
+        self.assertEqual(subscription["qos"]["durability"], "volatile")
+
+    def test_manual_left_uses_shared_motion_controller(self):
+        manual = {"url": "ws://test-station:9090", "motion": {
+            "enabled": True, "topic": robot.TELEOP, "forward_m_s": 0.05,
+            "turn_rad_s": 0.2, "seconds": 0.4,
+        }}
+        motion = import_module("06_auron_robotics.manual_motion")
+        native = import_module("06_auron_robotics.native_motion")
+        with (
+            patch.object(native, "goal_for", return_value=None),
+            patch.object(robot.auron, "topics", return_value={robot.TELEOP: robot.auron.VELOCITY_TYPE}),
+            patch.object(motion, "move", return_value={"zero_sent": True}) as move,
+        ):
+            self.assertTrue(robot.auron.move(manual, "left")["zero_sent"])
+        self.assertEqual(move.call_args.args[1]["angular_z_rad_s"], 0.2)
+        self.assertEqual(move.call_args.args[1]["seconds"], 14)
+        self.assertEqual(move.call_args.args[1]["target_turn_deg"], 90)
 
     def test_mode_mismatch_and_unknown_checkpoint_dispatch_nothing(self):
         self.robot.status = Mock(return_value=READY)
@@ -124,6 +224,9 @@ class RobotTests(unittest.TestCase):
 
     def test_goal_pose_and_result(self):
         self.robot.status = Mock(return_value=dict(READY, active_mode="nav", requested_mode="nav"))
+        self.robot.service = Mock(return_value={"values": [
+            {"type": 4, "string_value": EXAMPLE["nav"]["map_path"]},
+        ]})
         action = Socket({"op": "action_result", "status": 4, "result": True, "values": {"error_code": 0}})
         self.robot.connect = Mock(return_value=nullcontext(action))
         result = self.robot.navigate("B", reference_pose, monotonic() + 1)
@@ -133,6 +236,16 @@ class RobotTests(unittest.TestCase):
         self.assertEqual(pose["header"]["frame_id"], "map")
         self.assertAlmostEqual(pose["pose"]["orientation"]["z"], math.sqrt(0.5))
         self.assertAlmostEqual(pose["pose"]["orientation"]["w"], math.sqrt(0.5))
+
+    def test_checkpoint_does_not_dispatch_with_wrong_active_map(self):
+        self.robot.status = Mock(return_value=dict(READY, active_mode="nav", requested_mode="nav"))
+        self.robot.service = Mock(return_value={"values": [
+            {"type": 4, "string_value": "/share/auron/another.yaml"},
+        ]})
+        self.robot.action = Mock()
+        with self.assertRaisesRegex(RuntimeError, "requires the active map"):
+            self.robot.navigate("A", reference_pose, monotonic() + 1)
+        self.robot.action.assert_not_called()
 
     def test_aborted_goal_is_not_success(self):
         socket = Socket({"op": "action_result", "status": 6, "result": True, "values": {"error_code": 4}})

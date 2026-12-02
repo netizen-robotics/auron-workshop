@@ -68,11 +68,12 @@ async def run(station_path, model, request, choose_tool):
         return
 
     print("Proposed MCP tool: move_auron")
-    if not auron.confirmed(auron.motion_plan(station, command)):
+    plan = auron.motion_plan(station, command)
+    if not auron.confirmed(plan):
         print("Cancelled. No movement sent.")
         return
     # This server process accepts just the reviewed movement preset for one call.
-    async with mcp_read.auron_tools(station_path, permit=command) as session:
+    async with mcp_read.auron_tools(station_path, permit=command, approved_plan=plan) as session:
         await mcp_read.call(session, tool, arguments)
 
 

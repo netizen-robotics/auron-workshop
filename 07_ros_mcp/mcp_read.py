@@ -13,12 +13,12 @@ from mcp.client.stdio import stdio_client
 
 
 @asynccontextmanager
-async def auron_tools(station, permit=None):
+async def auron_tools(station, permit=None, *, approved_plan=None):
     # The client starts a local server and uses its standard input/output for MCP messages.
     repo_root = Path(__file__).resolve().parents[1]
     args = ["-m", f"{__package__}.auron_mcp", "--station", str(Path(station).resolve())]
     if permit:
-        args.extend(["--permit", permit])
+        args.extend(["--permit", permit, "--approved-plan", json.dumps(approved_plan)])
     server = StdioServerParameters(command=sys.executable, args=args, cwd=repo_root)
     async with stdio_client(server) as (reader, writer):
         async with ClientSession(reader, writer) as session:

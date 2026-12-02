@@ -1,12 +1,19 @@
 """Shared station setup and interruption handling for the Thursday labs."""
 
 import json
+from pathlib import Path
 import signal
 from threading import Event
 
 from websocket import WebSocketException
 
 from .robot import Robot, station_profile
+
+
+def default_station():
+    if not Path("station.json").exists() and Path("thursday.station.json").is_file():
+        return "thursday.station.json"
+    return "station.json"
 
 
 def run(parser, station, operation, *, cooperative=True):
