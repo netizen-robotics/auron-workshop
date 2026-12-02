@@ -39,6 +39,13 @@ async def call(session, tool, arguments):
     return data
 
 
+def error_message(error):
+    """Show the errors wrapped by the MCP client's task groups."""
+    if isinstance(error, ExceptionGroup):
+        return "\n".join(error_message(cause) for cause in error.exceptions)
+    return str(error) or type(error).__name__
+
+
 async def inspect(station, sensor):
     async with auron_tools(station) as session:
         print("Tools:", ", ".join(tool.name for tool in (await session.list_tools()).tools))
@@ -56,4 +63,4 @@ if __name__ == "__main__":
     try:
         asyncio.run(inspect(args.station, args.sensor))
     except (OSError, ValueError, RuntimeError, ExceptionGroup) as error:
-        parser.exit(1, f"{error}\n")
+        parser.exit(1, f"{error_message(error)}\n")

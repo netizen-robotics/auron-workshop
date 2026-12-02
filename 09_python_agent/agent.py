@@ -85,7 +85,7 @@ def main(choose_tool=select_tool):
     try:
         asyncio.run(run(args.station, args.model, args.request, choose_tool))
     except (OSError, EOFError, ValueError, KeyError, RuntimeError, ExceptionGroup) as error:
-        parser.exit(1, f"{error}\n")
+        parser.exit(1, f"{mcp_read.error_message(error)}\n")
 
 
 if __name__ == "__main__":

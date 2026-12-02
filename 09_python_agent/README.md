@@ -14,6 +14,14 @@ python -m 09_python_agent.agent_starter "Move forward"
 
 Compare the live battery value with the earlier answer. For the ambiguous request, verify Auron stays stationary. For the explicit request, first reject at the prompt and verify it stays still. Then review and approve one pulse under supervision. Read odometry before and after. Repeat with `"Turn left"` and `"Stop"` as directed by the instructor. The reference runner accepts those three exact workshop phrases, with optional trailing punctuation.
 
+If an MCP call fails, read the error printed after `Processing request of type CallToolRequest`. Check the same station from the same terminal without requesting motion.
+
+```text
+python -m 07_ros_mcp.mcp_read --station station.json
+```
+
+This lists ROS topics through the station's rosbridge. If it fails, check the instructor's rosbridge URL and network access from that terminal. If it succeeds, use the error from the movement call to check the station's velocity topic, robot readiness, or robot clock with the instructor.
+
 With Auron stationary, capture a new frame and describe it.
 
 ```text
