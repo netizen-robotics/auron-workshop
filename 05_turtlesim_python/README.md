@@ -26,11 +26,11 @@ Keep the browser open on `turtle1`. Use a **second** Dev Container terminal.
    python -m 05_turtlesim_python.read_turtle_pose
    ```
 
-4. Finish with the read-only rosbridge client. Read the same turtle pose through the WebSocket. From the workshop network, use the instructor-supplied Auron address to read odometry while the robot is stationary.
+4. Finish with the read-only rosbridge client. Read the same turtle pose through the WebSocket. From the workshop network, follow the [station setup](../README.md#station-setup-for-topics-0613) to read odometry while the robot is stationary.
 
    ```bash
    python -m 05_turtlesim_python.read_pose turtle --url ws://127.0.0.1:9090
-   python -m 05_turtlesim_python.read_pose auron --url ws://AURON_IP:9090
+   python -m 05_turtlesim_python.read_pose auron
    ```
 
    Compare `turtlesim/msg/Pose` (`x`, `y`, `theta`) with `nav_msgs/msg/Odometry` (position, yaw derived from a quaternion, and frame names). Use `--topic` if the instructor supplies a namespaced odometry topic. The movement examples target local turtlesim only.

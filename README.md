@@ -1,6 +1,6 @@
 # Auron Workshop
 
-Follow Topics 01–05 on Tuesday, 06–09 on Wednesday, and 10–13 on Thursday. Each topic has its own folder. Run commands from the repository root unless a guide says otherwise.
+Start with [Python Fundamentals](01_python_fundamentals/README.md). Topics 01–05 use your laptop and a simulated turtle. Topic 05 also has an optional robot reading. Topics 06–07 and 10–12 use Auron. Topic 08 uses laptop Ollama, and Topics 09 and 13 combine Ollama with Auron. Run commands from the checkout root in the VS Code Dev Container unless the lesson specifies the laptop.
 
 ## Get set up once
 
@@ -28,14 +28,19 @@ Follow Topics 01–05 on Tuesday, 06–09 on Wednesday, and 10–13 on Thursday.
 ### Station setup for Topics 06–13
 Use the **VS Code Dev Container terminal** for the Python commands. Run the Ollama CLI and the robot dashboard on your laptop. The Python examples reach laptop Ollama at `http://host.docker.internal:11434`. On Linux Docker Engine, if that name is unavailable, add `"--add-host=host.docker.internal:host-gateway"` to the Dev Container's `runArgs`, configure Ollama to listen on an address reachable from Docker, and rebuild. See the [Ollama lesson](08_gemma_ollama/README.md) for the connectivity check.
 
-For Wednesday, copy the [example station profile](06_auron_robotics/station.example.json) from the checkout root.
+Before your first robot exercise, copy the [example station profile](station.example.json) from the checkout root.
 
 ```sh
-cp 06_auron_robotics/station.example.json station.json
+cp station.example.json station.json
 ```
 
-Use the instructor's rosbridge URL and verified topic names. If a `.local` robot name does not resolve inside Docker, use the robot's verified LAN IP address in the station profile. Ask the instructor to prepare the station configuration before enabling movement. Thursday uses a [separate station profile](11_slam_teleop/README.md#set-up).
+Open `station.json` and replace `AURON_IP` with your robot’s hostname or LAN IP address. Keep the file for every robot lesson. Its only setting is `url`. For example:
 
+```json
+{"url": "ws://192.168.1.20:9090"}
+```
+
+Check the connection with `python -m 06_auron_robotics.auron topics`. Look for `/odom`. If a robot hostname fails inside Docker, use its LAN IP.
 
 ## Topics
 

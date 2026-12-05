@@ -4,7 +4,7 @@
 
 Use OpenCode Desktop on the laptop and run the exercises from the checkout root in the Dev Container.
 
-## 02 · Agentic Coding with OpenCode Desktop
+First try `python -m 02_agentic_coding.control forward 0.3`. Observe the forward speed before trying a value above the limit.
 
 OpenCode can inspect the project and edit its files. Review the plan and changes, then run the tests to verify the result.
 

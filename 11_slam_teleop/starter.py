@@ -11,7 +11,7 @@ KEYS = {"w": "forward", "a": "left", "d": "right", "s": "stop"}
 
 def build_switch(mode, map_path):
     """Return the two string fields for the SwitchRobotMode request."""
-    raise NotImplementedError("Complete build_switch. The expected keys are mode and map_path.")
+    return {"mode": mode, "map_path": map_path}
 
 
 def teleop(robot):
@@ -35,9 +35,10 @@ def main(switch_builder=build_switch):
     commands.add_parser("status")
     modes = commands.add_parser("mode")
     modes.add_argument("mode", choices=("mapping", "nav"))
+    modes.add_argument("--map", help="Robot-side YAML path for Navigation")
     commands.add_parser("teleop")
     save = commands.add_parser("save-map")
-    save.add_argument("name")
+    save.add_argument("name", nargs="?", default="map")
     args = parser.parse_args()
 
     def operate(robot):
@@ -51,7 +52,18 @@ def main(switch_builder=build_switch):
             case "save-map":
                 return robot.save_map(args.name)
 
-    run(parser, args.station, operate, cooperative=args.command != "teleop")
+    approval = None
+    if args.command == "mode":
+        if args.mode == "mapping" and args.map:
+            parser.error("--map applies to Navigation only")
+        approval = (f"Load {args.map or '/share/auron/map.yaml'} for Navigation." if args.mode == "nav"
+                    else "Start Mapping. Save any current map first.")
+    elif args.command == "teleop":
+        approval = "Start keyboard control. Check clearance and the independent stop."
+    elif args.command == "save-map":
+        approval = f"Save /share/auron/{args.name}.yaml. An existing map may be replaced."
+    run(parser, args.station, operate, cooperative=args.command != "teleop",
+        approval=approval, map_path=getattr(args, "map", None))
 
 
 if __name__ == "__main__":

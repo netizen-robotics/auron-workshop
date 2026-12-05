@@ -4,8 +4,6 @@
 
 Run each command from the checkout root in the workshop Dev Container.
 
-## 01 · Python Fundamentals
-
 Predict the output, run each program, then edit one value and run it again.
 
 | Run | Expected output | Change to try |

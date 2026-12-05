@@ -13,7 +13,7 @@ ollama list
 ollama run gemma4:e2b
 ```
 
-Ask **“What is Auron's current battery reading?”** Identify the live data the model would need. Enter `/bye` to return to the shell. Pre-download the model before class. Pair up at a prepared station if needed.
+Ask **“What is Auron's current battery reading?”** Identify the live data the model would need. Enter `/bye` to return to the shell.
 
 ## Connect the Python exercises to Ollama
 

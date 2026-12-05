@@ -16,14 +16,20 @@ def default_station():
     return "station.json"
 
 
-def run(parser, station, operation, *, cooperative=True):
+def run(parser, station, operation, *, cooperative=True, approval=None, map_path=None):
     stopped = Event()
     previous_handler = signal.getsignal(signal.SIGINT)
     if cooperative:
         # Give a running Nav2 action time to cancel before closing its socket.
         signal.signal(signal.SIGINT, lambda *_: stopped.set())
     try:
-        robot = Robot(station_profile(station), stopped.is_set)
+        profile = station_profile(station, map_path)
+        if approval:
+            print(f"{profile['url']} — {approval}")
+            if input("Enter RUN to continue: ").strip() != "RUN":
+                parser.exit(1, "Cancelled.\n")
+            profile["enabled"] = True
+        robot = Robot(profile, stopped.is_set)
         result = operation(robot)
         print(json.dumps(result, indent=2))
         return result

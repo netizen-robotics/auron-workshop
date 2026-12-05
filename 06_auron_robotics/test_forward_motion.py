@@ -14,6 +14,7 @@ from . import auron, manual_motion as motion
 class StationSocket:
     def __init__(self, fault=None):
         self.now = 10.0
+        self.clock_rate = 1.0
         self.timeout = 0.025
         self.events = []
         self.odom_events = []
@@ -34,8 +35,7 @@ class StationSocket:
         return self.now
 
     def stamp(self):
-        sec = int(self.now)
-        return {"sec": sec + 100, "nanosec": int((self.now - sec) * 10**9)}
+        return motion.stamp_at(100 + self.clock_rate * self.now)
 
     def settimeout(self, timeout):
         self.timeout = timeout
@@ -44,7 +44,7 @@ class StationSocket:
         if self.fault != "stalled":
             scale = 0.5 if self.fault == "slow progress" else 1
             self.x += scale * self.speed * (until - self.now)
-            self.heading += self.angular * (until - self.now)
+            self.heading += self.angular * self.clock_rate * (until - self.now)
         self.now = until
 
     def send(self, wire):
@@ -126,10 +126,11 @@ def profile(preset):
 
 
 class ForwardMotionTests(TestCase):
-    def run_move(self, socket, preset="classroom", turn=None):
+    def run_move(self, socket, preset="classroom", turn=None, use_sim_time=False):
         station = profile(preset)
         plan = auron.motion_plan(station, "left" if turn else "forward")
         robot = Mock()
+        robot.service.return_value = {"values": [{"type": 1, "bool_value": use_sim_time}]}
         robot.stopped.return_value = False
         connections = [socket, socket.odom_connection(), socket.odom_connection()]
         robot.connect.side_effect = [nullcontext(connection) for connection in connections]
@@ -165,6 +166,19 @@ class ForwardMotionTests(TestCase):
         subscription = json.loads(odom.send.call_args.args[0])
         self.assertEqual(subscription["queue_length"], 1)
         self.assertEqual(subscription["qos"]["reliability"], "best_effort")
+
+    def test_first_fractional_ros_second_is_valid(self):
+        self.assertAlmostEqual(motion.seconds({"sec": 0, "nanosec": 400_000_000}), 0.4)
+        with self.assertRaises(ValueError):
+            motion.seconds({"sec": 0, "nanosec": 0})
+
+    def test_turn_with_slow_advancing_robot_clock(self):
+        socket = StationSocket()
+        socket.clock_rate = 0.4
+        result = self.run_move(socket, turn="left", use_sim_time=True)
+        self.assertGreater(socket.now - socket.started, 14.0)
+        self.assertTrue(result["stop_confirmed"])
+        self.assertGreaterEqual(result["odometry_turn_deg"], 90)
 
     def test_left_turn_reaches_ninety_without_clock_requests(self):
         socket = StationSocket()

@@ -2,23 +2,23 @@
 
 [Workshop topic index](../README.md#topics)
 
-Use the saved map and `thursday.station.json` from [Topic 11](../11_slam_teleop/README.md). Run commands from the repository root.
-
-In [starter.py](starter.py), complete `build_pose(x, y, yaw_deg)`. Return a dictionary with `header.frame_id` set to `map`, and `pose.position` with `x`, `y`, and zero `z`. Put the heading quaternion in `pose.orientation`. Its `x` and `y` are zero, its `z` is the sine of half the heading, and its `w` is the cosine. Convert the heading from degrees to radians first.
+Load the map saved in [Topic 11](../11_slam_teleop/README.md).
 
 ```sh
 python -m 11_slam_teleop.starter mode nav
 ```
 
-In the dashboard, use **Set initial pose** at Auron’s actual location and drag in its facing direction. If the dashboard needs the map selected, reopen the **same saved map** and then set the pose. Verify the displayed pose and heading. Use `status` below and wait for `active_mode` and `requested_mode` to be `nav`, `state` to be `idle`, and `nav_ready` to be `true`. Confirm with the instructor that checkpoint A matches free space on this exact map.
+In the dashboard, use **Set initial pose** at Auron’s actual location and drag in its facing direction. If the dashboard needs the map selected, reopen the **same saved map** and then set the pose. Verify the displayed pose and heading. Use `status` below and wait for `active_mode` and `requested_mode` to be `nav`, `state` to be `idle`, and `nav_ready` to be `true`. Choose a nearby point in free space on this map. Read its X and Y in metres and heading in degrees.
 
 ```sh
 python -m 11_slam_teleop.starter status
-python -m 12_navigation_goal.starter A
+python -m 12_navigation_goal.starter --pose 0.6 0.0 0
 ```
 
-Find the checkpoint, goal pose and result in the output. Record both the Nav2 outcome and the arrival you actually observed. Ctrl+C requests cancellation from the terminal. If action termination remains unconfirmed, use the independent stop and tell the instructor. A goal sent from the terminal may not appear as an active dashboard goal.
+Replace the example numbers with your chosen point. Review the goal before entering `RUN`. Watch the arrival and compare it with the printed action result. Ctrl+C requests cancellation. Use the independent stop if cancellation is unconfirmed.
 
-To compare your functions, replace the goal command’s module with `python -m 12_navigation_goal.solution`. See [solution.py](solution.py). [Nav2 goal interface](https://api.nav2.org/actions/jazzy/navigatetopose.html) · [ROS 2 rosbridge actions](https://github.com/RobotWebTools/rosbridge_suite/blob/ros2/ROSBRIDGE_PROTOCOL.md#45-action-operations)
+For named goals, set A and B to clear points on your map in [checkpoints.py](checkpoints.py), then run `python -m 12_navigation_goal.starter A`. For a custom map, append `--map /share/auron/practice.yaml` to both the `mode nav` and goal commands.
+
+**Optional coding exercise.** Implement the pose builder in [exercise.py](exercise.py). Try it offline by printing `build_pose(1, 2, 90)`. Compare its position and quaternion with the [working version](../11_slam_teleop/robot.py).
 
 Continue to [Topic 13](../13_autonomous_agents/README.md).

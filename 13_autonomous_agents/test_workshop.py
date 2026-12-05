@@ -25,7 +25,7 @@ Robot, UnknownStop = robot.Robot, robot.UnknownStop
 reference_pose, reference_switch = robot.reference_pose, robot.reference_switch
 describe_error = workshop.describe_error
 
-EXAMPLE = json.loads(Path(robot.__file__).with_name("station.example.json").read_text())
+EXAMPLE = {"mapping": robot.MAPPING, "nav": dict(robot.NAVIGATION, checkpoints=robot.CHECKPOINTS)}
 READY = {"active_mode": "mapping", "requested_mode": "mapping", "state": "idle", "nav_ready": True}
 
 
@@ -79,30 +79,31 @@ class StationTests(unittest.TestCase):
             self.assertEqual(profile["sensors"]["odometry"], "/odom")
             self.assertEqual(robot.auron.motion_plan(profile, "forward")["planned_distance_m"], 0.15)
             self.assertEqual(robot.auron.motion_plan(profile, "left")["target_turn_deg"], 90)
-            self.assertTrue(profile["enabled"])
+            self.assertFalse(profile["enabled"])
             self.assertEqual(profile["mapping"], EXAMPLE["mapping"])
             self.assertEqual(profile["nav"], EXAMPLE["nav"])
             self.assertEqual(json.loads(Path("station.json").read_text()), {"url": url})
 
-    def test_legacy_profile_and_explicit_overrides(self):
+    def test_legacy_profile_ignores_extra_keys(self):
         with TemporaryDirectory() as directory, chdir(directory):
             path = Path("thursday.station.json")
             path.write_text(json.dumps({**station(), "url": "ws://127.0.0.1:9090", "sensors": {"rgb": "/custom/rgb"},
                                         "motion": {"enabled": False}}))
             self.assertEqual(workshop.default_station(), path.name)
             profile = robot.station_profile(path)
-            self.assertEqual(profile["sensors"]["rgb"], "/custom/rgb")
+            self.assertEqual(profile["sensors"]["rgb"], robot.auron.SENSORS["rgb"])
             self.assertEqual(profile["nav"], EXAMPLE["nav"])
-            self.assertTrue(profile["enabled"])
-            with self.assertRaisesRegex(RuntimeError, "disabled"):
-                robot.auron.motion_plan(profile, "left")
+            self.assertFalse(profile["enabled"])
+            self.assertEqual(robot.auron.motion_plan(profile, "left")["target_turn_deg"], 90)
 
-    def test_custom_map_does_not_inherit_fixed_checkpoints(self):
+    def test_map_override_is_explicit(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "station.json"
             path.write_text(json.dumps({"url": "ws://127.0.0.1:9090", "enabled": True,
                                         "nav": {"map_path": "/share/auron/another.yaml"}}))
-            self.assertEqual(robot.station_profile(path)["nav"]["checkpoints"], {})
+            self.assertEqual(robot.station_profile(path)["nav"]["map_path"], "/share/auron/map.yaml")
+            self.assertEqual(robot.station_profile(path, "/share/auron/custom.yaml")["nav"]["map_path"],
+                             "/share/auron/custom.yaml")
 
 
 class RobotTests(unittest.TestCase):

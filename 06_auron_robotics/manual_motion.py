@@ -60,6 +60,7 @@ class MotionSession:
         self.odom_socket = odom_socket
         self.odom_topic = odom_topic
         self.plan = plan
+        self.use_sim_time = False
         self.heartbeat_offset = None
         self.heartbeat_received = None
         self.robot = robot
@@ -76,6 +77,10 @@ class MotionSession:
         return self.robot_time(now) - stamp
 
     def robot_time(self, now):
+        if self.use_sim_time and self.status:
+            # Use observed ROS stamps. Extrapolating by wall time can date
+            # commands in the future on a slow simulator.
+            return max(self.status[0], self.odom.stamp if self.odom else 0.0)
         return now + self.heartbeat_offset
 
     def subscribe(self):
@@ -120,8 +125,10 @@ class MotionSession:
             if self.status is not None and stamp <= self.status[0]:
                 return
             if self.status is not None:
+                # On physical robots preserve the tightest offset, so delayed
+                # packets cannot make old odometry look fresh. Simulation
+                # consumes ROS stamps directly in robot_time().
                 offset = status_offset(stamp, received)
-                # Keep the tightest lower bound so Wi-Fi jitter cannot move command time backward.
                 self.heartbeat_offset = offset if self.heartbeat_offset is None else max(self.heartbeat_offset, offset)
                 self.heartbeat_received = received
             self.status = stamp, tuple(message[key] for key in (
@@ -182,7 +189,10 @@ class MotionSession:
         self.origin = origin
         auron.send(self.socket, op="advertise", topic=self.plan["topic"], type=auron.VELOCITY_TYPE)
         start = monotonic()
-        deadline = min(self.deadline, start + self.plan["seconds"])
+        simulated_turn = self.use_sim_time and target_turn is not None
+        # Wall watchdogs still stop a stalled publisher or paused simulator.
+        wall_limit = self.plan["seconds"] * (4 if simulated_turn else 1)
+        deadline = min(self.deadline, start + wall_limit)
         next_publish = progress_time = start
         progress = 0.0
         try:
@@ -212,7 +222,7 @@ class MotionSession:
                     if now - start >= 2 and angle < radians(2):
                         raise RuntimeError("Odometry shows insufficient left progress.")
                     angular = min(angular, max(0.10, remaining_angle * 1.4))
-                if now >= deadline:
+                if now >= deadline or (simulated_turn and self.odom.stamp - origin.stamp >= self.plan["seconds"]):
                     if long_move:
                         if target_turn is not None:
                             raise RuntimeError("90-degree turn reached its 14-second limit.")
@@ -232,7 +242,7 @@ class MotionSession:
                     pass
 
     def confirm_stop(self):
-        deadline = monotonic() + 2
+        deadline = monotonic() + (5 if self.use_sim_time else 2)
         cutoff = max(self.odom.stamp, self.last_command_stamp, self.robot_time(monotonic()))
         with self.robot.connect(deadline) as socket:
             self.subscribe_odometry(socket)
@@ -269,6 +279,18 @@ def move(station, plan):
         odom_socket = sockets.enter_context(robot.connect(min(deadline, monotonic() + 2)))
         session = MotionSession(socket, odom_socket, station.get("sensors", {}).get("odometry", "/odom"),
                                 plan, robot, deadline)
+        try:
+            response = robot.service("/robot_mode_manager/get_parameters", "rcl_interfaces/srv/GetParameters",
+                                     {"names": ["use_sim_time"]}, min(deadline, monotonic() + 2))
+            values = response.get("values")
+            session.use_sim_time = (isinstance(values, list) and len(values) == 1
+                                    and values[0].get("type") == 1 and values[0].get("bool_value") is True)
+        except (OSError, RuntimeError, WebSocketException):
+            # Older runtimes without parameter services use the physical clock policy.
+            pass
+        if session.use_sim_time and plan.get("target_turn_deg"):
+            deadline = monotonic() + 4 * plan["seconds"] + 8
+            session.deadline = deadline
         session.subscribe()
         session.baseline(0.0)
         try:

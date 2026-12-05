@@ -30,8 +30,30 @@ class UnknownStop(RuntimeError):
     """An active action could still be running."""
 
 
-def station_profile(path):
+MAPPING = {
+    "linear_m_s": 0.08,
+    "turn_rad_s": 0.3,
+    "pulse_s": 0.6,
+    "scan_frame": "laser_link",
+    "scan_yaw_deg": 0,
+    "front_clearance_m": 0.55,
+    "turn_clearance_m": 0.35,
+    "max_steps": 12,
+    "mission_s": 120
+}
+NAVIGATION = {
+    "map_path": "/share/auron/map.yaml",
+    "max_steps": 2,
+    "mission_s": 100
+}
+CHECKPOINTS = import_module("12_navigation_goal.checkpoints").CHECKPOINTS
+
+
+def station_profile(path, map_path=None):
     station = auron.load_station(path)
+    station.update(enabled=False, mapping=MAPPING.copy(), nav=dict(NAVIGATION, checkpoints=CHECKPOINTS.copy()))
+    if map_path is not None:
+        station["nav"]["map_path"] = map_path
     for key, maximum in (("linear_m_s", 0.10), ("turn_rad_s", 0.35), ("pulse_s", 0.60)):
         value = station["mapping"][key]
         if type(value) not in (int, float) or not 0 < value <= maximum:
@@ -160,7 +182,7 @@ class Robot:
 
     def mode(self, mode, build_request):
         if self.station.get("enabled") is not True:
-            raise RuntimeError("Use an instructor-enabled station profile.")
+            raise RuntimeError("Confirm the operation at the terminal first.")
         if mode not in ("mapping", "nav"):
             raise ValueError("Choose mapping or nav.")
         map_path = self.station["nav"]["map_path"] if mode == "nav" else ""
@@ -173,7 +195,7 @@ class Robot:
         except (TimeoutError, OSError, WebSocketException) as error:
             raise RuntimeError("Switch response missing. Check status before trying again.") from error
         if response.get("success") is not True:
-            raise RuntimeError(f"Switch rejected: {response.get('message')}")
+            raise RuntimeError(f"Switch to {mode} {map_path} rejected: {response.get('message')}")
         deadline = monotonic() + 5
         while True:
             try:
@@ -189,7 +211,7 @@ class Robot:
 
     def require_enabled(self):
         if self.station.get("enabled") is not True:
-            raise RuntimeError("Use an instructor-enabled station profile.")
+            raise RuntimeError("Confirm the operation at the terminal first.")
 
     def action(self, name, action_type, args, deadline, during=None):
         goal_id = str(uuid4())
@@ -276,7 +298,7 @@ class Robot:
             self.assisted_teleop(min(deadline, monotonic() + 7), pulse)
         return {"command": direction, "zero_sent": True}
 
-    def save_map(self, name):
+    def save_map(self, name="map"):
         self.require_enabled()
         if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
             raise ValueError("Use a unique map name with letters, numbers, hyphens or underscores.")

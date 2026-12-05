@@ -5,7 +5,9 @@ CLOCK_MARGIN_S = 0.010
 
 def seconds(stamp):
     sec, nanosec = stamp["sec"], stamp["nanosec"]
-    if type(sec) is not int or type(nanosec) is not int or sec <= 0 or not 0 <= nanosec < 10**9:
+    if type(sec) is not int or type(nanosec) is not int:
+        raise ValueError("Invalid robot timestamp.")
+    if sec < 0 or not 0 <= nanosec < 10**9 or (sec == 0 and nanosec == 0):
         raise ValueError("Invalid robot timestamp.")
     return sec + nanosec / 1e9
 

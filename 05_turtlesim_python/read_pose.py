@@ -1,5 +1,6 @@
 """Read one ROS pose message through rosbridge without moving either robot."""
 
+from importlib import import_module
 import argparse
 import asyncio
 import json
@@ -57,12 +58,15 @@ def print_pose(target, topic, message):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", choices=TOPICS, help="Select the ROS topic and message type")
-    parser.add_argument("--url", default="ws://127.0.0.1:9090", help="Rosbridge WebSocket URL")
+    parser.add_argument("--url", help="Rosbridge WebSocket URL")
     parser.add_argument("--topic", help="Override the topic if your robot uses a namespace")
     args = parser.parse_args()
     topic, message_type = TOPICS[args.target]
     topic = args.topic or topic
     try:
+        if not args.url:
+            args.url = (import_module("06_auron_robotics.auron").load_url("station.json")
+                        if args.target == "auron" else "ws://127.0.0.1:9090")
         message = asyncio.run(read_one_pose(args.url, topic, message_type))
         print_pose(args.target, topic, message)
     except TimeoutError:

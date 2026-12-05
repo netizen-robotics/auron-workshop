@@ -23,32 +23,45 @@ VELOCITY_TYPE = "geometry_msgs/msg/TwistStamped"
 MOTION_NAMES = ("forward", "left", "stop")
 
 
+SENSORS = {
+    "lidar": "/scan",
+    "imu": "/imu/calibrated",
+    "wheels": "/joint_states",
+    "battery": "/battery_level_broadcaster/battery_state",
+    "odometry": "/odom",
+    "depth": "/camera/depth/image_raw",
+    "rgb": "/camera/color/image_raw/compressed",
+    "camera_accel": "/camera/accel/sample",
+    "camera_gyro": "/camera/gyro/sample"
+}
+
+
+MOTION = {
+    "topic": "/cmd_vel_teleop",
+    "forward_m_s": 0.05,
+    "forward_preset": "classroom",
+    "turn_rad_s": 0.2,
+    "seconds": 0.4
+}
+
+
+def load_url(path):
+    try:
+        profile = json.loads(Path(path).read_text())
+    except FileNotFoundError as error:
+        raise ValueError(f"Create {path} with your robot's url. See Station setup in README.md.") from error
+    except json.JSONDecodeError as error:
+        raise ValueError(f"Invalid JSON in {path}: {error.msg}") from error
+    value = profile.get("url") if isinstance(profile, dict) else None
+    url = urlsplit(value) if isinstance(value, str) else None
+    if (not url or url.scheme not in ("ws", "wss") or not url.hostname
+            or url.hostname == "auron_ip" or url.username or url.password):
+        raise ValueError(f"Set url in {path} to your robot's address, such as ws://192.168.1.20:9090.")
+    return value
+
+
 def load_station(path):
-    overrides = json.loads(Path(path).read_text())
-    if not isinstance(overrides, dict) or not isinstance(overrides.get("url"), str):
-        raise ValueError("Set the instructor's rosbridge URL in station.json.")
-    url = urlsplit(overrides["url"])
-    if url.scheme not in ("ws", "wss") or not url.hostname or url.hostname == "auron_ip":
-        raise ValueError("Set the instructor's rosbridge URL in station.json.")
-    if url.username or url.password:
-        raise ValueError("Use the instructor's URL without credentials in the file.")
-    manual = json.loads(Path(__file__).with_name("station.example.json").read_text())
-    thursday = Path(__file__).resolve().parents[1] / "11_slam_teleop" / "station.example.json"
-    defaults = {**manual, **json.loads(thursday.read_text())}
-    if overrides.keys() == {"url"}:
-        defaults["enabled"] = True
-        defaults["motion"]["enabled"] = True
-    station = {**defaults, **overrides}
-    for section in ("sensors", "motion", "mapping", "nav"):
-        custom = overrides.get(section, {})
-        if not isinstance(custom, dict):
-            raise ValueError(f"Station setting {section} must be an object.")
-        station[section] = {**defaults[section], **custom}
-    nav_override = overrides.get("nav", {})
-    if (station["nav"]["map_path"] != defaults["nav"]["map_path"]
-            and "checkpoints" not in nav_override):
-        station["nav"]["checkpoints"] = {}
-    return station
+    return {"url": load_url(path), "sensors": SENSORS.copy(), "motion": MOTION.copy()}
 
 
 def send(socket, **packet):
@@ -127,8 +140,6 @@ def capture_rgb(station, output):
 
 def motion_plan(station, command):
     config = station["motion"]
-    if config.get("enabled") is not True:
-        raise RuntimeError("Motion remains disabled until the instructor verifies this station.")
     if config["topic"] != "/cmd_vel_teleop":
         raise ValueError("This starter supports Auron's /cmd_vel_teleop input.")
     linear = float(config["forward_m_s"])
@@ -213,7 +224,9 @@ def main():
     sub.add_parser("inventory")
     sub.add_parser("read").add_argument("sensor")
     sub.add_parser("capture").add_argument("output", type=Path)
-    sub.add_parser("move").add_argument("command", choices=MOTION_NAMES)
+    move_parser = sub.add_parser("move")
+    move_parser.add_argument("--forward-preset", choices=("classroom", "one_metre"), default="classroom")
+    move_parser.add_argument("command", choices=MOTION_NAMES)
     args = parser.parse_args()
     try:
         station = load_station(args.station)
@@ -228,6 +241,7 @@ def main():
         elif args.exercise == "capture":
             result = capture_rgb(station, args.output)
         else:
+            station["motion"]["forward_preset"] = args.forward_preset
             result = move(station, args.command) if confirmed(motion_plan(station, args.command)) else {"cancelled": True}
         print(json.dumps(result, indent=2))
     except (OSError, EOFError, ValueError, KeyError, RuntimeError, WebSocketException) as error:

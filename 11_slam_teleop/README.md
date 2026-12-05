@@ -4,23 +4,13 @@
 
 Complete the [dashboard practice](../10_mapping_dashboard/README.md) first. Use the checkout root in the VS Code Dev Container terminal.
 
-## Set up
-
-Use the [Dev Container station setup](../README.md#station-setup-for-topics-0613) and laptop Ollama model from Wednesday. From the repository root, copy the Thursday profile.
-
-```sh
-cp 11_slam_teleop/station.example.json thursday.station.json
-```
-
-The instructor supplies your robot’s rosbridge URL and verifies the map, checkpoints, and motion settings. The example profile is disabled and its coordinates are placeholders. Once your station file is ready, run:
+Use the [robot URL from setup](../README.md#station-setup-for-topics-0613). Check status first.
 
 ```sh
 python -m 11_slam_teleop.starter status
 ```
 
-## Switch modes and drive
-
-Open [starter.py](starter.py) and complete `build_switch(mode, map_path)`. Return a dictionary with the two string fields `mode` and `map_path`. The robot receives `mapping` with an empty map path, or `nav` with the verified saved YAML path. Use OpenCode to review your function before running it.
+Save any map you want to keep before starting a fresh Mapping session. Review each operation before entering `RUN`.
 
 ```sh
 python -m 11_slam_teleop.starter mode mapping
@@ -38,10 +28,10 @@ Check that `active_mode` and `requested_mode` both say `mapping`, `state` is `id
 | `s` | Send zero velocity |
 | `q` | Send zero velocity and leave the menu |
 
-Each keypress is one short correction through AssistedTeleop. Keyboard teleop timestamps each pulse from live robot mode status over rosbridge. The robot still checks command freshness. With the example profile, the nominal step is 4.8 cm forward or about 10° for a turn. Observe the live map while driving. Verify that Auron stops after each pulse. Quit the menu when finished. Save under a new team name, substituting your own name below, and verify the map appears in the dashboard. Copy the returned robot-side YAML path into `nav.map_path` in `thursday.station.json`.
+Each key requests one short movement. Watch the map change and verify the robot stops. Drive and turn until the map shows a continuous strip of free space wide enough for Auron from its current position to your intended goals. Grey cells are unexplored. Press `q`, then save:
 
 ```sh
-python -m 11_slam_teleop.starter save-map team-03-terminal
+python -m 11_slam_teleop.starter save-map
 ```
 
-Use the [reference solution](solution.py) by replacing `11_slam_teleop.starter` with `11_slam_teleop.solution`. Continue to [Topic 12](../12_navigation_goal/README.md).
+Look for `/share/auron/map.yaml` in the result. Use `save-map practice` to keep a separate map. Continue to [Navigation](../12_navigation_goal/README.md).
